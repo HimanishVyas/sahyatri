@@ -1,0 +1,27 @@
+# Local development stack.
+#   1. ./routing/prepare.sh            (once, builds routing data)
+#   2. docker compose up -d            (OSRM on :5000, API on :3000)
+services:
+  osrm:
+    image: ghcr.io/project-osrm/osrm-backend:v5.27.1
+    command: osrm-routed --algorithm mld --max-table-size 1000 /data/region.osrm
+    volumes:
+      - ./routing/data:/data:ro
+    ports:
+      - "5000:5000"
+    restart: unless-stopped
+
+  api:
+    image: node:22-alpine
+    working_dir: /srv
+    command: sh -c "npm ci && npm run dev"
+    environment:
+      OSRM_URL: http://osrm:5000
+      PORT: "3000"
+    volumes:
+      - ./server:/srv
+      - /srv/node_modules
+    ports:
+      - "3000:3000"
+    depends_on:
+      - osrm

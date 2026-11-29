@@ -1,0 +1,77 @@
+const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://10.0.2.2:3000';
+
+export type LatLng = { lat: number; lng: number };
+export type Place = LatLng & { label?: string };
+export type Profile = { id: string; name: string; photoUrl: string | null; verified: boolean; ratingAvg: number | null; ratingCount: number };
+export type Vehicle = { type: 'car' | 'bike'; number: string; model?: string };
+export type RouteInfo = { distanceM: number; durationS: number; geometry: [number, number][] };
+
+export type TripResult = {
+  id: string;
+  departAt: string;
+  seatsFree: number;
+  womenOnly: boolean;
+  vehicle: Vehicle;
+  owner: Profile;
+  origin: LatLng;
+  destination: Place;
+  route: RouteInfo;
+  pickupDistanceM: number;
+};
+
+export type OwnerRequest = { id: string; tripId: string; status: string; rider: Profile; pickup: LatLng; pickupIsApproximate: boolean };
+export type MyTrip = {
+  id: string;
+  departAt: string;
+  seatsFree: number;
+  seatsTotal: number;
+  status: string;
+  vehicle: Vehicle;
+  origin: Place;
+  destination: Place;
+  route: RouteInfo & { source: string };
+  requests: OwnerRequest[];
+};
+export type MyRequest = {
+  id: string;
+  status: string;
+  pickup: Place;
+  otp?: string;
+  trip: { id: string; departAt: string; destination: Place; vehicle: Vehicle; owner: Profile };
+};
+
+export class ApiError extends Error {}
+
+async function call<T>(userId: string | null, method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(BASE + path, {
+    method,
+    headers: { 'content-type': 'application/json', ...(userId ? { 'x-user-id': userId } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const detail = data.issues?.map((i: { message: string }) => i.message).join(', ');
+    throw new ApiError(detail || data.error || `HTTP ${res.status}`);
+  }
+  return data as T;
+}
+
+export const api = (userId: string | null) => ({
+  devSignUp: (body: { name: string; gender: 'female' | 'male' | 'other'; phone: string }) =>
+    call<Profile & { gender: 'female' | 'male' | 'other' }>(null, 'POST', '/dev/users', body),
+  postTrip: (body: { vehicle: Vehicle; origin: Place; destination: Place; departAt: string; seats: number; womenOnly: boolean }) =>
+    call<MyTrip>(userId, 'POST', '/trips', body),
+  search: (from: LatLng, to: LatLng, womenOnly: boolean) =>
+    call<{ trips: TripResult[] }>(
+      userId,
+      'GET',
+      `/trips/search?fromLat=${from.lat}&fromLng=${from.lng}&toLat=${to.lat}&toLng=${to.lng}&womenOnly=${womenOnly}`,
+    ),
+  requestToJoin: (tripId: string, pickup: Place) => call<MyRequest>(userId, 'POST', `/trips/${tripId}/requests`, { pickup }),
+  myTrips: () => call<{ trips: MyTrip[] }>(userId, 'GET', '/trips/mine'),
+  myRequests: () => call<{ requests: MyRequest[] }>(userId, 'GET', '/requests/mine'),
+  accept: (id: string) => call<OwnerRequest>(userId, 'POST', `/requests/${id}/accept`),
+  decline: (id: string) => call<OwnerRequest>(userId, 'POST', `/requests/${id}/decline`),
+  verifyOtp: (id: string, otp: string) => call<OwnerRequest>(userId, 'POST', `/requests/${id}/verify-otp`, { otp }),
+  cancel: (id: string) => call<MyRequest>(userId, 'POST', `/requests/${id}/cancel`),
+});

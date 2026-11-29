@@ -1,5 +1,120 @@
-# Sahyatri
+# Sahyatri (सहयात्री, "co-traveller")
 
-A free, open-source car and bike pooling app for India. No fares, no fuel sharing, no commission. Safety first.
+A free, open-source car and bike pooling app for India. Owners share empty seats
+on trips they are already making. **No money changes hands**: no fares, no fuel
+sharing, no commission. The focus is safety.
 
-Licensed under [AGPL-3.0-only](LICENSE).
+> **Status: early starter.** The post-trip → request-to-join → accept → OTP-at-pickup
+> flow works end to end against a dev API. ID verification, real login, emergency
+> contacts, SOS and live tracking are not built yet. Don't use this with real
+> riders yet.
+
+## Why free and open source
+
+- In India, carrying people in a private (white-plate) vehicle "for hire or reward"
+  needs a commercial permit. Free lifts avoid that. So the app has no payments, and
+  should not add per-ride coupons or points either, which could count as "reward".
+- AGPL-3.0 lets anyone check the code for safety and privacy, lets volunteers
+  contribute, and means nobody can take it closed, including as a hosted service.
+
+## What's in this repo
+
+| Folder | What it is |
+| --- | --- |
+| `app/` | Mobile app: Expo (React Native) + TypeScript, MapLibre map on OpenStreetMap tiles |
+| `server/` | API: Node.js 22 + TypeScript + Express 5, zod validation, Vitest tests |
+| `routing/` | Self-hosted OSRM routing on India OpenStreetMap data (Docker) |
+| `docs/` | Product notes, safety design, legal notes |
+
+## Why this stack
+
+- **Expo / React Native**: one TypeScript codebase for Android (most Indian users) and
+  iOS. Huge community, so volunteers can pick it up quickly. Native access we need
+  later: sending SMS from the user's own phone, background location, push.
+- **MapLibre + OpenStreetMap** instead of Google Maps: no API key, no per-request bill,
+  open data. Tiles come from [OpenFreeMap](https://openfreemap.org) (free, no key) and
+  can be self-hosted later.
+- **OSRM** for routes: runs on one small server, fast, open source. Valhalla is a
+  drop-in alternative (see `routing/README.md`).
+- **Node + Express + TypeScript** on the server: the same language as the app, the most
+  common backend stack, cheap to host. Storage is in-memory for now; PostgreSQL +
+  PostGIS is the next step.
+
+All of these are free and can run on a single small cloud machine.
+
+## Run it locally
+
+You need Node.js 22+, Docker, and Android Studio (for an emulator) or an Android phone.
+
+```bash
+# 1. Routing data (once; downloads ~1 GB of map data for western India)
+./routing/prepare.sh western-zone
+
+# 2. Router + API
+docker compose up -d
+curl http://localhost:3000/health
+
+# Or the API alone, without Docker (routes fall back to straight lines):
+cd server && npm install && npm run dev
+
+# 3. App (MapLibre needs a development build; it does not run in Expo Go)
+cd app && npm install && cp .env.example .env
+npm run android
+```
+
+Try the flow with two emulators/phones, or by switching user on the home screen:
+
+1. Sign in as a woman owner, **Offer a ride**: tap start and end on the map, add a
+   vehicle number like `GJ01AB1234`, post.
+2. Switch user, sign in as a rider, **Find a ride**: tap pickup and drop near the route,
+   search, **Ask to join**.
+3. Switch back to the owner, **My trips**: see the rider and their *approximate* pickup,
+   accept. The exact pickup appears.
+4. As the rider, **My requests**: the 4-digit code appears.
+5. As the owner, enter the code. The trip starts only with the right code
+   (5 wrong tries locks it).
+
+## Tests
+
+```bash
+cd server && npm test        # API flow and rules
+cd app && npm run typecheck
+```
+
+## API (dev)
+
+Auth is a placeholder: send `x-user-id` with an id from `POST /dev/users`.
+`/dev/users` is disabled when `NODE_ENV=production`.
+
+| Method | Path | Who | What |
+| --- | --- | --- | --- |
+| POST | `/dev/users` | anyone | Create a pre-verified test user |
+| POST | `/trips` | owner | Post a trip (route computed by OSRM) |
+| GET | `/trips/search?fromLat&fromLng&toLat&toLng[&radiusKm&womenOnly]` | rider | Trips passing near you |
+| GET | `/trips/mine` | owner | Your trips with their requests |
+| POST | `/trips/:id/requests` | rider | Ask to join, with your pickup point |
+| GET | `/trips/:id/requests` | owner | Requests on your trip |
+| GET | `/requests/mine` | rider | Your requests, with the OTP once accepted |
+| POST | `/requests/:id/accept` / `decline` | owner | Decide |
+| POST | `/requests/:id/verify-otp` | owner | Enter the rider's code at pickup |
+| POST | `/requests/:id/cancel` | rider | Withdraw; frees the seat |
+
+Rules already enforced: bikes have exactly 1 seat; Indian registration number format;
+women-only trips can only be posted by women and are hidden from and closed to men;
+no phone numbers in any response; exact pickup hidden until accepted; owner never
+sees the OTP; no joining your own trip or the same trip twice.
+
+## Roadmap
+
+See [docs/roadmap.md](docs/roadmap.md). Next up: PostgreSQL + PostGIS, phone-OTP login,
+emergency contacts and trip-start SMS.
+
+## Legal (not legal advice)
+
+See [docs/legal.md](docs/legal.md). Short version: get a one-time lawyer's opinion on
+whether the app counts as an "aggregator" under the Motor Vehicles Act, and design for
+the DPDP Act from day one.
+
+## Licence
+
+[AGPL-3.0-only](LICENSE). Map data © OpenStreetMap contributors (ODbL).
