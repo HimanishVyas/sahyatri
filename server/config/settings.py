@@ -17,6 +17,11 @@ ALLOWED_HOSTS = [h for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "*" if DEBUG 
 # POST /dev/users. Never on in production; replace with phone-OTP login.
 DEV_AUTH = DEBUG and os.environ.get("DEV_AUTH", "true").lower() == "true"
 
+# Browsers (the web build of the app) need CORS. Phones don't.
+CORS_ALLOW_ALL_ORIGINS = DEBUG
+CORS_ALLOWED_ORIGINS = [o for o in os.environ.get("CORS_ALLOWED_ORIGINS", "").split(",") if o]
+CORS_ALLOW_HEADERS = ["content-type", "x-user-id"]
+
 # Self-hosted OSRM (see /routing).
 OSRM_URL = os.environ.get("OSRM_URL", "http://localhost:5000")
 
@@ -27,12 +32,14 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "corsheaders",
     "rest_framework",
     "rides",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",

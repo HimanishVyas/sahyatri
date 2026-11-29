@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, ScrollView, Switch, Text, View } from 'react-native';
+import { ScrollView, Switch, Text, View } from 'react-native';
 import { TripMap } from '../components/TripMap';
 import { Button, Chips, Field, s } from '../components/ui';
 import type { LatLng } from '../lib/api';
@@ -27,6 +27,7 @@ export default function PostTrip() {
   const [route, setRoute] = useState<[number, number][] | undefined>();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [posted, setPosted] = useState<string | null>(null);
 
   const pins = [from && { at: from, label: 'Start', color: '#0B7A5B' }, to && { at: to, label: 'End', color: '#B42318' }].filter(Boolean) as { at: LatLng; label: string; color: string }[];
 
@@ -44,9 +45,7 @@ export default function PostTrip() {
         womenOnly,
       });
       setRoute(trip.route.geometry);
-      Alert.alert('Trip posted', `${km(trip.route.distanceM)}, about ${mins(trip.route.durationS)}. You'll see requests under My trips.`, [
-        { text: 'OK', onPress: () => router.replace('/my-trips') },
-      ]);
+      setPosted(`Trip posted: ${km(trip.route.distanceM)}, about ${mins(trip.route.durationS)}. Requests will show under My trips.`);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -71,7 +70,14 @@ export default function PostTrip() {
           </View>
         ) : null}
         {error ? <Text style={s.error}>{error}</Text> : null}
-        <Button title={busy ? 'Posting…' : 'Post trip'} onPress={submit} disabled={busy} />
+        {posted ? (
+          <>
+            <Text style={[s.body, { color: '#0B7A5B', fontWeight: '600' }]}>{posted}</Text>
+            <Button title="Go to My trips" onPress={() => router.replace('/my-trips')} />
+          </>
+        ) : (
+          <Button title={busy ? 'Posting…' : 'Post trip'} onPress={submit} disabled={busy} />
+        )}
       </View>
     </ScrollView>
   );

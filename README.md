@@ -43,7 +43,55 @@ sharing, no commission. The focus is safety.
 
 All of these are free and can run on a single small cloud machine.
 
-## Run it locally
+## See it working
+
+![The flow, step by step](docs/screenshots/flow-overview.png)
+
+### Fastest: in your browser (5 minutes, no phone needed)
+
+You need Python 3.12+ and Node.js 22+.
+
+```bash
+# Terminal 1: API
+cd server
+python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py runserver 0.0.0.0:8000
+
+# Terminal 2: app in the browser
+cd app
+npm install
+EXPO_PUBLIC_API_URL=http://localhost:8000 npm run web
+```
+
+Open the page it prints. Sign in as an owner, offer a ride, then open a second
+browser window (or a private window) to sign in as a rider. The browser version
+uses the same screens and the same OpenStreetMap map as the phone app.
+
+### On your Android phone
+
+Expo Go won't work, because the map uses MapLibre, which needs its own native
+build. The simplest way is a free cloud build that gives you an APK:
+
+1. Make a free account at [expo.dev](https://expo.dev/signup).
+2. Run the API on your computer as above, and find your computer's Wi-Fi IP
+   (e.g. `192.168.1.20`). Phone and computer must be on the same Wi-Fi.
+3. Build:
+   ```bash
+   cd app
+   npm install
+   EXPO_PUBLIC_API_URL=http://192.168.1.20:8000 npx eas-cli@latest build -p android --profile preview
+   ```
+   It asks you to log in and to create the project on first run. After about
+   15 minutes it prints a link and QR code to the APK.
+4. Open the link on your phone, install the APK (allow "install unknown apps"),
+   and try the flow. Use a second phone, or "Switch user", for the rider side.
+
+With Android Studio installed you can skip the cloud: plug in the phone with USB
+debugging on and run `npm run android`.
+
+## Run it locally (full stack)
 
 You need Docker, Python 3.12+, Node.js 22+ (for the app), and Android Studio (for an emulator) or an Android phone.
 

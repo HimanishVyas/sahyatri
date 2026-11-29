@@ -54,7 +54,7 @@ export const s = StyleSheet.create({
   row: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' },
   chip: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: colors.line },
   chipOn: { backgroundColor: colors.brand, borderColor: colors.brand },
-  btn: { backgroundColor: colors.brand, paddingVertical: 14, borderRadius: 10, alignItems: 'center' },
+  btn: { backgroundColor: colors.brand, paddingVertical: 14, paddingHorizontal: 18, borderRadius: 10, alignItems: 'center' },
   btnSecondary: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.brand },
   btnDanger: { backgroundColor: colors.danger },
   btnText: { color: '#fff', fontWeight: '600', fontSize: 16 },

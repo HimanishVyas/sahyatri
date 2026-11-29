@@ -31,6 +31,14 @@
         {
           "locationWhenInUsePermission": "Sahyatri uses your location to show trips near you and to share your trip with your emergency contacts."
         }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
       ]
     ],
     "scheme": "sahyatri"
