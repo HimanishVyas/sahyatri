@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.expo/
+routing/data/
+*.log
+.env
+.env.*
+!.env.example
+android/
+ios/
