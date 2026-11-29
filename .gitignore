@@ -8,3 +8,8 @@ routing/data/
 !.env.example
 android/
 ios/
+__pycache__/
+*.pyc
+.venv/
+db.sqlite3
+staticfiles/
