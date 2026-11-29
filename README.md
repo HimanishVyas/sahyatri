@@ -22,7 +22,7 @@ sharing, no commission. The focus is safety.
 | Folder | What it is |
 | --- | --- |
 | `app/` | Mobile app: Expo (React Native) + TypeScript, MapLibre map on OpenStreetMap tiles |
-| `server/` | API: Node.js 22 + TypeScript + Express 5, zod validation, Vitest tests |
+| `server/` | API: Python 3.13 + Django 6.1 + Django REST Framework, PostgreSQL (SQLite for quick local runs) |
 | `routing/` | Self-hosted OSRM routing on India OpenStreetMap data (Docker) |
 | `docs/` | Product notes, safety design, legal notes |
 
@@ -36,26 +36,31 @@ sharing, no commission. The focus is safety.
   can be self-hosted later.
 - **OSRM** for routes: runs on one small server, fast, open source. Valhalla is a
   drop-in alternative (see `routing/README.md`).
-- **Node + Express + TypeScript** on the server: the same language as the app, the most
-  common backend stack, cheap to host. Storage is in-memory for now; PostgreSQL +
-  PostGIS is the next step.
+- **Django + Django REST Framework** on the server: the most popular Python web stack,
+  with a built-in admin panel (handy for reviewing reports and banning users quickly),
+  migrations, and solid security defaults. Data lives in PostgreSQL; GeoDjango + PostGIS
+  can take over route matching when trip numbers grow.
 
 All of these are free and can run on a single small cloud machine.
 
 ## Run it locally
 
-You need Node.js 22+, Docker, and Android Studio (for an emulator) or an Android phone.
+You need Docker, Python 3.12+, Node.js 22+ (for the app), and Android Studio (for an emulator) or an Android phone.
 
 ```bash
 # 1. Routing data (once; downloads ~1 GB of map data for western India)
 ./routing/prepare.sh western-zone
 
-# 2. Router + API
+# 2. Router + PostgreSQL + API
 docker compose up -d
-curl http://localhost:3000/health
+curl http://localhost:8000/health
 
-# Or the API alone, without Docker (routes fall back to straight lines):
-cd server && npm install && npm run dev
+# Or the API alone, without Docker (SQLite; routes fall back to straight lines):
+cd server
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py runserver 0.0.0.0:8000
 
 # 3. App (MapLibre needs a development build; it does not run in Expo Go)
 cd app && npm install && cp .env.example .env
@@ -77,14 +82,15 @@ Try the flow with two emulators/phones, or by switching user on the home screen:
 ## Tests
 
 ```bash
-cd server && npm test        # API flow and rules
+cd server && python manage.py test rides   # API flow and rules
 cd app && npm run typecheck
 ```
 
 ## API (dev)
 
 Auth is a placeholder: send `x-user-id` with an id from `POST /dev/users`.
-`/dev/users` is disabled when `NODE_ENV=production`.
+`/dev/users` and the header are disabled when `DJANGO_DEBUG=false` (or `DEV_AUTH=false`).
+The Django admin is at `/admin/` (`python manage.py createsuperuser` first).
 
 | Method | Path | Who | What |
 | --- | --- | --- | --- |

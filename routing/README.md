@@ -26,5 +26,5 @@ restarting the `osrm` container.
   banning expressways where two-wheelers are not allowed) is a good first contribution.
 - **Valhalla** is a drop-in alternative if we need things OSRM can't do
   (time-dependent routing, isochrones). The API only touches routing through
-  `server/src/routing.ts`, so swapping is one file.
+  `server/rides/routing.py`, so swapping is one file.
 - **Licence**: map data © OpenStreetMap contributors, ODbL. The app shows this attribution on the map.

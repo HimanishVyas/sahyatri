@@ -10,7 +10,7 @@ Built in this starter:
 
 Next, roughly in order:
 
-1. **Storage**: PostgreSQL + PostGIS (route matching with `ST_DWithin` on route lines).
+1. **Geo queries**: GeoDjango + PostGIS (route matching with `ST_DWithin` on route lines instead of in Python).
 2. **Login**: phone OTP, sessions. Remove `x-user-id` dev auth.
 3. **Verification**: owners: driving licence + RC + selfie; riders: ID + selfie.
    Look at DigiLocker for licence/RC. Store as little as possible (DPDP Act).

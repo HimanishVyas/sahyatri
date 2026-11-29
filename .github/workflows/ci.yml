@@ -10,16 +10,31 @@ jobs:
     defaults:
       run:
         working-directory: server
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: sahyatri
+          POSTGRES_PASSWORD: sahyatri
+          POSTGRES_DB: sahyatri
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sahyatri"
+          --health-interval 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://sahyatri:sahyatri@localhost:5432/sahyatri
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-python@v5
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: server/package-lock.json
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: server/requirements.txt
+      - run: pip install -r requirements.txt
+      - run: python manage.py makemigrations --check --dry-run
+      - run: python manage.py test rides
 
   app:
     runs-on: ubuntu-latest
