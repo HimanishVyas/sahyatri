@@ -25,6 +25,12 @@ CORS_ALLOW_HEADERS = ["content-type", "x-user-id"]
 # Self-hosted OSRM (see /routing).
 OSRM_URL = os.environ.get("OSRM_URL", "http://localhost:5000")
 
+# Fuel-cost sharing: rupees of fuel per km (petrol ~₹100/L; car ~14 km/L, bike ~40 km/L).
+FUEL_COST_PER_KM = {
+    "car": float(os.environ.get("FUEL_COST_PER_KM_CAR", "7")),
+    "bike": float(os.environ.get("FUEL_COST_PER_KM_BIKE", "2.5")),
+}
+
 # Place search (OpenStreetMap Photon). Set PHOTON_URL="" to use only the built-in dev list.
 PHOTON_URL = os.environ.get("PHOTON_URL", "https://photon.komoot.io")
 

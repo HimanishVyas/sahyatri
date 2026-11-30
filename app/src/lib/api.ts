@@ -11,6 +11,7 @@ export type TripResult = {
   departAt: string;
   seatsFree: number;
   womenOnly: boolean;
+  fuelShare: number;
   vehicle: Vehicle;
   owner: Profile;
   origin: LatLng;
@@ -25,6 +26,8 @@ export type MyTrip = {
   departAt: string;
   seatsFree: number;
   seatsTotal: number;
+  fuelShare: number;
+  fuelShareCap: number;
   status: string;
   vehicle: Vehicle;
   origin: Place;
@@ -38,8 +41,9 @@ export type MyRequest = {
   pickup: Place;
   otp?: string;
   rated: boolean;
-  trip: { id: string; status: string; departAt: string; destination: Place; vehicle: Vehicle; owner: Profile; route: RouteInfo };
+  trip: { id: string; status: string; fuelShare: number; departAt: string; destination: Place; vehicle: Vehicle; owner: Profile; route: RouteInfo };
 };
+export type FuelEstimate = { distanceM: number; durationS: number; fuelCost: number; perKm: number; suggestedPerSeat: number };
 export type PlaceHit = { name: string; address: string; lat: number; lng: number };
 
 export class ApiError extends Error {}
@@ -64,8 +68,10 @@ export const api = (userId: string | null) => ({
   reverse: (p: LatLng) => call<PlaceHit>(userId, 'GET', `/places/reverse?lat=${p.lat}&lng=${p.lng}`),
   devSignUp: (body: { name: string; gender: 'female' | 'male' | 'other'; phone: string }) =>
     call<Profile & { gender: 'female' | 'male' | 'other' }>(null, 'POST', '/dev/users', body),
-  postTrip: (body: { vehicle: Vehicle; origin: Place; destination: Place; departAt: string; seats: number; womenOnly: boolean }) =>
+  postTrip: (body: { vehicle: Vehicle; origin: Place; destination: Place; departAt: string; seats: number; womenOnly: boolean; fuelShare?: number }) =>
     call<MyTrip>(userId, 'POST', '/trips', body),
+  fuelEstimate: (from: LatLng, to: LatLng, vehicle: 'car' | 'bike', seats: number) =>
+    call<FuelEstimate>(userId, 'GET', `/trips/fuel-estimate?fromLat=${from.lat}&fromLng=${from.lng}&toLat=${to.lat}&toLng=${to.lng}&vehicle=${vehicle}&seats=${seats}`),
   search: (from: LatLng, to: LatLng, womenOnly: boolean) =>
     call<{ trips: TripResult[] }>(
       userId,

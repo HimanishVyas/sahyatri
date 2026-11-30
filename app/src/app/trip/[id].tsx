@@ -5,7 +5,7 @@ import { MapScreen } from '../../components/MapScreen';
 import { Avatar, Badge, Button, CodeInput, ErrorText, Plate, RouteSummary, Stars, Steps, colors, s } from '../../components/ui';
 import type { MyTrip, OwnerRequest } from '../../lib/api';
 import type { Pin } from '../../lib/mapview';
-import { firstName, km, leaves, metres, mins, placeName, rating } from '../../lib/format';
+import { firstName, km, leaves, metres, mins, placeName, rating, rupees } from '../../lib/format';
 import { useSession } from '../../lib/session';
 import { usePoll } from '../../lib/usePoll';
 
@@ -90,6 +90,8 @@ export default function TripScreen() {
         />
       ))}
 
+      {t.fuelShare > 0 && t.status !== 'cancelled' ? <FuelBox t={t} riders={live.filter((r) => r.status === 'boarded').length} /> : null}
+
       <View style={{ borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 14, gap: 10 }}>
         <RouteSummary from={placeName(t.origin) || 'Start'} to={placeName(t.destination)} />
         <View style={s.row}>
@@ -101,6 +103,19 @@ export default function TripScreen() {
         {t.route.source === 'straight-line' ? <Text style={s.small}>Routing server is offline, so the line on the map is a straight-line estimate.</Text> : null}
       </View>
     </MapScreen>
+  );
+}
+
+function FuelBox({ t, riders }: { t: MyTrip; riders: number }) {
+  const done = t.status === 'completed';
+  return (
+    <View style={[s.between, { backgroundColor: done && riders ? colors.warnSoft : colors.surface, borderRadius: 14, padding: 14 }]}>
+      <View style={{ flex: 1 }}>
+        <Text style={s.h3}>{done && riders ? `Collect fuel share from ${riders} rider${riders > 1 ? 's' : ''}` : 'Fuel share per rider'}</Text>
+        <Text style={s.small}>{done && riders ? `₹${t.fuelShare * riders} in total, by cash or UPI.` : 'Riders pay you directly at the end. Only fuel cost, no profit.'}</Text>
+      </View>
+      <Text style={{ fontSize: 22, fontWeight: '800', color: colors.ink }}>{rupees(t.fuelShare)}</Text>
+    </View>
   );
 }
 

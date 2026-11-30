@@ -34,6 +34,8 @@ class TripCreateSerializer(serializers.Serializer):
     departAt = serializers.DateTimeField()
     seats = serializers.IntegerField(min_value=1, max_value=6)
     womenOnly = serializers.BooleanField(default=False)
+    # Per-seat fuel share in rupees. Left out = the suggested share.
+    fuelShare = serializers.IntegerField(min_value=0, required=False, allow_null=True, default=None)
 
     def validate(self, data):
         if data["vehicle"]["type"] == Trip.Vehicle.BIKE and data["seats"] != 1:
@@ -48,6 +50,15 @@ class SearchSerializer(serializers.Serializer):
     toLng = serializers.FloatField(min_value=-180, max_value=180)
     radiusKm = serializers.FloatField(min_value=0.2, max_value=10, default=1.5)
     womenOnly = serializers.BooleanField(default=False)
+
+
+class FuelEstimateSerializer(serializers.Serializer):
+    fromLat = serializers.FloatField(min_value=-90, max_value=90)
+    fromLng = serializers.FloatField(min_value=-180, max_value=180)
+    toLat = serializers.FloatField(min_value=-90, max_value=90)
+    toLng = serializers.FloatField(min_value=-180, max_value=180)
+    vehicle = serializers.ChoiceField(choices=Trip.Vehicle.choices)
+    seats = serializers.IntegerField(min_value=1, max_value=6)
 
 
 class JoinRequestCreateSerializer(serializers.Serializer):

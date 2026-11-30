@@ -12,12 +12,13 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from . import places, routing
+from . import fares, places, routing
 from .errors import Conflict, Locked
 from .geo import approximate, distance_to_line, haversine
 from .models import JoinRequest, Trip, User
 from .serializers import (
     DevUserSerializer,
+    FuelEstimateSerializer,
     JoinRequestCreateSerializer,
     OtpSerializer,
     RatingSerializer,
@@ -76,6 +77,8 @@ def trip_json(t: Trip) -> dict:
         "seatsTotal": t.seats_total,
         "seatsFree": t.seats_free,
         "womenOnly": t.women_only,
+        "fuelShare": t.fuel_share,
+        "fuelShareCap": t.fuel_share_cap,
         "status": t.status,
         "route": {
             "distanceM": t.route_distance_m,
@@ -111,6 +114,7 @@ def rider_view(r: JoinRequest) -> dict:
             "id": str(t.id),
             "departAt": iso(t.depart_at),
             "status": t.status,
+            "fuelShare": t.fuel_share,
             "destination": place(t.dest_lat, t.dest_lng, t.dest_label),
             "vehicle": vehicle_json(t),
             "owner": public_profile(t.owner),
@@ -187,6 +191,10 @@ def trips(request):
 
     o, dst = d["origin"], d["destination"]
     route = routing.get_route((o["lat"], o["lng"]), (dst["lat"], dst["lng"]), d["vehicle"]["type"])
+    cap = fares.suggested_share(route.distance_m, d["vehicle"]["type"], d["seats"])
+    share = cap if d["fuelShare"] is None else d["fuelShare"]
+    if share > cap:
+        raise exceptions.ValidationError({"fuelShare": f"Fuel share can be at most ₹{cap} per seat: that is your fuel cost split with a full car. Sahyatri is for sharing costs, not earning."})
     trip = Trip.objects.create(
         owner=owner,
         vehicle_type=d["vehicle"]["type"],
@@ -202,12 +210,32 @@ def trips(request):
         seats_total=d["seats"],
         seats_free=d["seats"],
         women_only=d["womenOnly"],
+        fuel_share=share,
+        fuel_share_cap=cap,
         route_geometry=route.geometry,
         route_distance_m=route.distance_m,
         route_duration_s=route.duration_s,
         route_source=route.source,
     )
     return Response(trip_json(trip), status=status.HTTP_201_CREATED)
+
+
+@api_view(["GET"])
+def fuel_estimate(request):
+    """Before posting: the route's fuel cost and the suggested (and maximum) per-seat share."""
+    s = FuelEstimateSerializer(data=request.query_params)
+    s.is_valid(raise_exception=True)
+    q = s.validated_data
+    route = routing.get_route((q["fromLat"], q["fromLng"]), (q["toLat"], q["toLng"]), q["vehicle"])
+    return Response(
+        {
+            "distanceM": route.distance_m,
+            "durationS": route.duration_s,
+            "fuelCost": round(fares.fuel_cost(route.distance_m, q["vehicle"])),
+            "perKm": settings.FUEL_COST_PER_KM[q["vehicle"]],
+            "suggestedPerSeat": fares.suggested_share(route.distance_m, q["vehicle"], q["seats"]),
+        }
+    )
 
 
 @api_view(["GET"])
@@ -241,6 +269,7 @@ def search(request):
                 "departAt": iso(t.depart_at),
                 "seatsFree": t.seats_free,
                 "womenOnly": t.women_only,
+                "fuelShare": t.fuel_share,
                 "vehicle": vehicle_json(t),
                 "owner": public_profile(t.owner),
                 "origin": approximate(t.origin_lat, t.origin_lng),

@@ -48,6 +48,9 @@ class Trip(models.Model):
     dest_lng = models.FloatField()
     dest_label = models.CharField(max_length=120, blank=True)
     depart_at = models.DateTimeField(db_index=True)
+    # Per-seat share of fuel cost in rupees, paid to the owner directly. Never above fuel_share_cap.
+    fuel_share = models.PositiveIntegerField(default=0)
+    fuel_share_cap = models.PositiveIntegerField(default=0)
     seats_total = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(6)])
     seats_free = models.PositiveSmallIntegerField()
     women_only = models.BooleanField(default=False)

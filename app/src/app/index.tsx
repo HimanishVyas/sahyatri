@@ -51,8 +51,8 @@ function SignIn() {
             </View>
             <Text style={{ color: '#fff', fontSize: 22, fontWeight: '800' }}>Sahyatri</Text>
           </View>
-          <Text style={{ color: '#fff', fontSize: 30, fontWeight: '800', lineHeight: 36, marginTop: 24 }}>Share the ride.{'\n'}Never pay for it.</Text>
-          <Text style={{ color: colors.primaryLine, fontSize: 15, lineHeight: 21 }}>Free lifts with verified people already going your way. Every trip starts with a 4-digit code.</Text>
+          <Text style={{ color: '#fff', fontSize: 30, fontWeight: '800', lineHeight: 36, marginTop: 24 }}>Share the ride.{'\n'}Split the fuel.</Text>
+          <Text style={{ color: colors.primaryLine, fontSize: 15, lineHeight: 21 }}>Ride with verified people already going your way and share only the fuel cost. Every trip starts with a 4-digit code.</Text>
         </View>
         <View style={{ flex: 1, backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 24, gap: 16, paddingBottom: insets.bottom + 24 }}>
           <Text style={s.h2}>Get started</Text>
@@ -134,7 +134,7 @@ function Home() {
           {data?.trip ? <TripCard t={data.trip} /> : null}
           {!data?.request && !data?.trip ? (
             <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Trust title="Always free" text="No fares, no fuel money" />
+              <Trust title="Fair fuel split" text="Only fuel cost, never profit" />
               <Trust title="Verified" text="ID-checked members" />
               <Trust title="Code at pickup" text="Trip starts only then" />
             </View>

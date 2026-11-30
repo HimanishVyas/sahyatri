@@ -9,6 +9,7 @@ urlpatterns = [
     path("places/reverse", views.places_reverse),
     path("trips", views.trips),
     path("trips/search", views.search),
+    path("trips/fuel-estimate", views.fuel_estimate),
     path("trips/mine", views.my_trips),
     path("trips/<uuid:trip_id>/requests", views.trip_requests),
     path("trips/<uuid:trip_id>/complete", views.complete_trip),

@@ -244,3 +244,36 @@ class Ratings(TripEnd):
         self.assertEqual(self.call("post", f"/requests/{self.req}/rate", self.rider, {"stars": 6}).status_code, 400)
         other = self.user("Meera", "female")
         self.assertEqual(self.call("post", f"/requests/{self.req}/rate", other, {"stars": 3}).status_code, 403)
+
+
+class FuelShare(Base):
+    def setUp(self):
+        super().setUp()
+        self.owner = self.user("Asha", "female")
+        self.rider = self.user("Ravi", "male")
+
+    def test_suggested_by_default_and_shown_to_rider(self):
+        t = self.call("post", "/trips", self.owner, car()).json()
+        # ~6.5 km straight line * ₹7/km / (3 seats + owner), rounded up to ₹5
+        self.assertGreater(t["fuelShareCap"], 0)
+        self.assertEqual(t["fuelShare"], t["fuelShareCap"])
+        self.assertEqual(t["fuelShare"] % 5, 0)
+        found = self.call("get", "/trips/search", self.rider, SEARCH).json()["trips"][0]
+        self.assertEqual(found["fuelShare"], t["fuelShare"])
+        req = self.call("post", f"/trips/{t['id']}/requests", self.rider, {"pickup": PICKUP}).json()
+        self.assertEqual(req["trip"]["fuelShare"], t["fuelShare"])
+
+    def test_owner_can_lower_or_waive_but_not_exceed(self):
+        cap = self.call("post", "/trips", self.owner, car()).json()["fuelShareCap"]
+        self.assertEqual(self.call("post", "/trips", self.owner, car(fuelShare=0)).json()["fuelShare"], 0)
+        self.assertEqual(self.call("post", "/trips", self.owner, car(fuelShare=cap - 5)).json()["fuelShare"], cap - 5)
+        res = self.call("post", "/trips", self.owner, car(fuelShare=cap + 5))
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("at most", res.content.decode())
+
+    def test_estimate_matches_post(self):
+        q = {"fromLat": OFFICE["lat"], "fromLng": OFFICE["lng"], "toLat": HOME["lat"], "toLng": HOME["lng"], "vehicle": "car", "seats": 3}
+        est = self.call("get", "/trips/fuel-estimate", self.owner, q).json()
+        self.assertEqual(est["suggestedPerSeat"], self.call("post", "/trips", self.owner, car()).json()["fuelShareCap"])
+        bike = self.call("get", "/trips/fuel-estimate", self.owner, {**q, "vehicle": "bike", "seats": 1}).json()
+        self.assertLess(bike["fuelCost"], est["fuelCost"])

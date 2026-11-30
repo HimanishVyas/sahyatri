@@ -4,7 +4,7 @@ import { ActivityIndicator, Linking, Text, View } from 'react-native';
 import { MapScreen } from '../../components/MapScreen';
 import { Avatar, Button, CodeBoxes, ErrorText, Plate, Stars, Steps, colors, s, type Step } from '../../components/ui';
 import type { MyRequest } from '../../lib/api';
-import { firstName, leaves, placeName, rating } from '../../lib/format';
+import { firstName, leaves, placeName, rating, rupees } from '../../lib/format';
 import { useSession } from '../../lib/session';
 import { usePoll } from '../../lib/usePoll';
 
@@ -94,6 +94,16 @@ export default function RequestStatus() {
           </View>
         </View>
       </View>
+
+      {r.trip.fuelShare > 0 && !ended ? (
+        <View style={[s.between, { backgroundColor: done ? colors.warnSoft : colors.surface, borderRadius: 14, padding: 14 }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.h3}>{done ? `Pay ${owner} your fuel share` : 'Your fuel share'}</Text>
+            <Text style={s.small}>{done ? 'Cash or UPI, directly to them. Sahyatri takes nothing.' : `Paid to ${owner} directly at the end. Only fuel cost, no profit.`}</Text>
+          </View>
+          <Text style={{ fontSize: 22, fontWeight: '800', color: colors.ink }}>{rupees(r.trip.fuelShare)}</Text>
+        </View>
+      ) : null}
 
       {done && !r.rated ? (
         <View style={{ backgroundColor: colors.primarySoft, borderRadius: 18, padding: 16, gap: 12 }}>

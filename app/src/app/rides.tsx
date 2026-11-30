@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { MapScreen } from '../components/MapScreen';
 import { Avatar, Badge, Button, Card, ErrorText, Plate, RouteSummary, Toggle, colors, s } from '../components/ui';
 import type { TripResult } from '../lib/api';
-import { firstName, km, mins, placeName, rating, when } from '../lib/format';
+import { firstName, km, mins, placeName, rating, rupees, when } from '../lib/format';
 import { named, useSession } from '../lib/session';
 
 /** Rider: rides that pass near the pickup and end near the drop. Pick one, then request. */
@@ -60,7 +60,7 @@ export default function Rides() {
       }}
       footer={
         chosen ? (
-          <Button title={busy ? 'Sending request…' : `Request ride with ${firstName(chosen.owner.name)}`} onPress={request} disabled={busy} />
+          <Button title={busy ? 'Sending request…' : `Request ride · ${rupees(chosen.fuelShare)}${chosen.fuelShare ? ' fuel share' : ''}`} onPress={request} disabled={busy} />
         ) : (
           <Button kind="secondary" title="Change destination" onPress={() => router.replace('/plan')} />
         )
@@ -81,7 +81,7 @@ export default function Rides() {
       ) : null}
       {trips && trips.length > 0 ? (
         <Text style={s.h3}>
-          {trips.length} ride{trips.length > 1 ? 's' : ''} going your way · Free
+          {trips.length} ride{trips.length > 1 ? 's' : ''} going your way
         </Text>
       ) : null}
       {trips?.map((t) => (
@@ -93,9 +93,12 @@ export default function Rides() {
                 {t.owner.name}
                 {t.owner.verified ? <Text style={{ color: colors.primary }}> ✓</Text> : null}
               </Text>
-              <Text style={{ fontWeight: '800', color: colors.ink }}>{when(t.departAt)}</Text>
+              <Text style={{ fontWeight: '800', fontSize: 17, color: colors.ink }}>{rupees(t.fuelShare)}</Text>
             </View>
-            <Text style={s.small}>{rating(t.owner.ratingAvg, t.owner.ratingCount)}</Text>
+            <View style={s.between}>
+              <Text style={s.small}>{rating(t.owner.ratingAvg, t.owner.ratingCount)}</Text>
+              <Text style={s.small}>{t.fuelShare ? 'fuel share' : 'no fuel share'} · {when(t.departAt)}</Text>
+            </View>
             <View style={[s.row, { marginTop: 2 }]}>
               <Plate number={t.vehicle.number} />
               <Text style={s.small}>
@@ -109,7 +112,7 @@ export default function Rides() {
           </View>
         </Card>
       ))}
-      {chosen ? <Text style={[s.small, { textAlign: 'center' }]}>Your exact pickup is shared only after {firstName(chosen.owner.name)} accepts.</Text> : null}
+      {chosen ? <Text style={[s.small, { textAlign: 'center' }]}>Your exact pickup is shared only after {firstName(chosen.owner.name)} accepts. {chosen.fuelShare ? `Pay your ₹${chosen.fuelShare} fuel share to ${firstName(chosen.owner.name)} directly (cash or UPI) at the end.` : ''}</Text> : null}
     </MapScreen>
   );
 }

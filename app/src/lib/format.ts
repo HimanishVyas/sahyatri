@@ -39,3 +39,5 @@ export const metres = (a: { lat: number; lng: number }, b: { lat: number; lng: n
   const h = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;
   return 2 * 6_371_000 * Math.asin(Math.sqrt(h));
 };
+/** Per-seat fuel share: "₹45", or "Free" when the owner waived it. */
+export const rupees = (n: number) => (n > 0 ? `₹${n}` : 'Free');

@@ -1,19 +1,27 @@
 # Sahyatri (सहयात्री, "co-traveller")
 
-A free, open-source car and bike pooling app for India. Owners share empty seats
-on trips they are already making. **No money changes hands**: no fares, no fuel
-sharing, no commission. The focus is safety.
+An open-source car and bike pooling app for India. Owners share empty seats on trips
+they are already making, and riders chip in for **fuel only**: the app suggests each
+rider's share of the fuel cost and never lets an owner ask more. No fares, no profit,
+no commission, no in-app payments (riders pay the owner directly by cash or UPI).
+The focus is safety.
 
 > **Status: early starter.** The post-trip → request-to-join → accept → OTP-at-pickup
 > flow works end to end against a dev API. ID verification, real login, emergency
 > contacts, SOS and live tracking are not built yet. Don't use this with real
 > riders yet.
 
-## Why free and open source
+## Why fuel-split only, and open source
 
 - In India, carrying people in a private (white-plate) vehicle "for hire or reward"
-  needs a commercial permit. Free lifts avoid that. So the app has no payments, and
-  should not add per-ride coupons or points either, which could count as "reward".
+  needs a commercial permit. Sahyatri keeps money to **sharing the fuel cost**: the
+  suggested share is the trip's fuel cost split between the owner and every free seat
+  (rounded up to ₹5), and it is also a hard cap on the server. An owner can ask less
+  or nothing, never more, so even a full car only covers its fuel. The app takes no
+  commission and handles no payments, and should not add per-ride coupons or points.
+  Get this model checked by a lawyer before a pilot (see [docs/legal.md](docs/legal.md)).
+- Fuel rates are settings: `FUEL_COST_PER_KM_CAR` (default ₹7) and
+  `FUEL_COST_PER_KM_BIKE` (default ₹2.5).
 - AGPL-3.0 lets anyone check the code for safety and privacy, lets volunteers
   contribute, and means nobody can take it closed, including as a hosted service.
 
@@ -119,7 +127,7 @@ Try the flow with two emulators/phones, or by switching user on the home screen:
 
 1. Sign in as a woman owner. On the home screen pick **Offer a ride**, tap
    **Where are you driving?**, search a place (or set it on the map), add a vehicle
-   number like `GJ01AB1234` and tap **Offer ride for free**.
+   number like `GJ01AB1234` and check the suggested fuel share (lower it or set it to free if you like) and tap **Offer ride**.
 2. Switch user (menu, top left) and sign in as a rider. Tap **Where to?**, pick a
    drop near the owner's destination, choose the ride and tap **Request ride**.
 3. As the owner, the trip screen shows the request with an *approximate* pickup.
@@ -127,7 +135,7 @@ Try the flow with two emulators/phones, or by switching user on the home screen:
 4. As the rider, the 4-digit pickup code appears, with the number plate to check.
 5. As the owner, type the code. The trip starts only with the right code
    (5 wrong tries locks it). Tap **End trip** at the destination.
-6. Both of you rate each other (1 to 5 stars).
+6. The rider pays the fuel share to the owner directly, and you rate each other (1 to 5 stars).
 
 ## Tests
 
@@ -146,6 +154,7 @@ The Django admin is at `/admin/` (`python manage.py createsuperuser` first).
 | --- | --- | --- | --- |
 | POST | `/dev/users` | anyone | Create a pre-verified test user |
 | POST | `/trips` | owner | Post a trip (route computed by OSRM) |
+| GET | `/trips/fuel-estimate?fromLat&fromLng&toLat&toLng&vehicle&seats` | owner | Fuel cost and suggested (maximum) per-seat share |
 | GET | `/trips/search?fromLat&fromLng&toLat&toLng[&radiusKm&womenOnly]` | rider | Trips passing near you |
 | GET | `/trips/mine` | owner | Your trips with their requests |
 | POST | `/trips/:id/requests` | rider | Ask to join, with your pickup point |
@@ -161,6 +170,7 @@ The Django admin is at `/admin/` (`python manage.py createsuperuser` first).
 | GET | `/places/reverse?lat&lng` | anyone signed in | Name for a point picked on the map |
 
 Rules already enforced: bikes have exactly 1 seat; Indian registration number format;
+fuel share can't exceed the fuel cost split with a full car;
 women-only trips can only be posted by women and are hidden from and closed to men;
 no phone numbers in any response; exact pickup hidden until accepted; owner never
 sees the OTP; no joining your own trip or the same trip twice.
