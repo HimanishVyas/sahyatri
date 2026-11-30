@@ -31,6 +31,12 @@ FUEL_COST_PER_KM = {
     "bike": float(os.environ.get("FUEL_COST_PER_KM_BIKE", "2.5")),
 }
 
+# Messages to emergency contacts: "log" (default, nothing sent) or "twilio". See rides/notify.py.
+SMS_BACKEND = os.environ.get("SMS_BACKEND", "log")
+TWILIO_ACCOUNT_SID = os.environ.get("TWILIO_ACCOUNT_SID", "")
+TWILIO_AUTH_TOKEN = os.environ.get("TWILIO_AUTH_TOKEN", "")
+TWILIO_FROM = os.environ.get("TWILIO_FROM", "")
+
 # Place search (OpenStreetMap Photon). Set PHOTON_URL="" to use only the built-in dev list.
 PHOTON_URL = os.environ.get("PHOTON_URL", "https://photon.komoot.io")
 

@@ -16,6 +16,7 @@ export default function RootLayout() {
           <Stack.Screen name="offer" options={{ title: 'Offer a ride' }} />
           <Stack.Screen name="request/[id]" options={{ title: 'Your ride' }} />
           <Stack.Screen name="trip/[id]" options={{ title: 'Your trip' }} />
+          <Stack.Screen name="contacts" options={{ title: 'Emergency contacts' }} />
           <Stack.Screen name="activity" options={{ title: 'Your rides' }} />
         </Stack>
       </SessionProvider>

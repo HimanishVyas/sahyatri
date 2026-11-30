@@ -7,8 +7,9 @@ no commission, no in-app payments (riders pay the owner directly by cash or UPI)
 The focus is safety.
 
 > **Status: early starter.** The post-trip → request-to-join → accept → OTP-at-pickup
-> flow works end to end against a dev API. ID verification, real login, emergency
-> contacts, SOS and live tracking are not built yet. Don't use this with real
+> flow works end to end against a dev API, with emergency-contact alerts, fuel split
+> and ratings. ID verification, real login, real SMS delivery and live tracking are
+> not built yet. Don't use this with real
 > riders yet.
 
 ## Why fuel-split only, and open source
@@ -137,6 +138,19 @@ Try the flow with two emulators/phones, or by switching user on the home screen:
    (5 wrong tries locks it). Tap **End trip** at the destination.
 6. The rider pays the fuel share to the owner directly, and you rate each other (1 to 5 stars).
 
+## Emergency contacts
+
+Every user adds 3 to 5 emergency contacts before they can offer or take a ride. When
+the owner enters a rider's pickup code (the trip starts), every contact of **both**
+people gets a message: who they're with, the vehicle number and model, pickup and drop,
+and a link to a trip page. They get another message when the owner ends the trip.
+
+`SMS_BACKEND=log` (the default) only writes the messages to the server log and the
+app's "contacts alerted" card, so nothing is sent while testing. `SMS_BACKEND=twilio`
+with `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM` sends real SMS; for
+India, an Indian gateway with DLT-registered templates is the better long-term choice
+(add it in `server/rides/notify.py`).
+
 ## Tests
 
 ```bash
@@ -166,6 +180,9 @@ The Django admin is at `/admin/` (`python manage.py createsuperuser` first).
 | POST | `/trips/:id/complete` | owner | End the trip; riders who never boarded are released |
 | POST | `/trips/:id/cancel` | owner | Cancel before it starts; riders are released |
 | POST | `/requests/:id/rate` | rider or owner | Rate each other 1-5 stars, once, after a completed trip |
+| GET / PUT | `/me/contacts` | anyone | Your 3-5 emergency contacts (needed before offering or requesting) |
+| GET | `/me/alerts` | anyone | Messages sent to your contacts |
+| GET | `/share/:token` | public | Trip page for emergency contacts (link in their message) |
 | GET | `/places/search?q&lat&lng` | anyone signed in | Place search for "Where to?" (OpenStreetMap Photon, offline fallback) |
 | GET | `/places/reverse?lat&lng` | anyone signed in | Name for a point picked on the map |
 

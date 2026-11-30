@@ -7,6 +7,7 @@ Built in this starter:
 - [x] Search trips that pass near the rider's pickup and end near their drop
 - [x] Request to join; approximate pickup until accepted
 - [x] Accept / decline; 4-digit OTP at pickup; trip starts only after the OTP
+- [x] Emergency contacts (3-5) get trip-start and trip-end messages with a trip link (SMS sender stubbed)
 - [x] Fuel-cost split: suggested per-seat share, capped at real fuel cost, paid directly
 
 Next, roughly in order:

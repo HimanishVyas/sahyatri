@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Linking, Text, View } from 'react-native';
 import { MapScreen } from '../../components/MapScreen';
+import { SafetyNote } from '../../components/SafetyNote';
 import { Avatar, Button, CodeBoxes, ErrorText, Plate, Stars, Steps, colors, s, type Step } from '../../components/ui';
 import type { MyRequest } from '../../lib/api';
 import { firstName, leaves, placeName, rating, rupees } from '../../lib/format';
@@ -94,6 +95,8 @@ export default function RequestStatus() {
           </View>
         </View>
       </View>
+
+      {r.status === 'boarded' ? <SafetyNote count={r.contactsAlerted} requestId={r.id} /> : null}
 
       {r.trip.fuelShare > 0 && !ended ? (
         <View style={[s.between, { backgroundColor: done ? colors.warnSoft : colors.surface, borderRadius: 14, padding: 14 }]}>

@@ -61,8 +61,39 @@ class FuelEstimateSerializer(serializers.Serializer):
     seats = serializers.IntegerField(min_value=1, max_value=6)
 
 
+PHONE = re.compile(r"^\+91[6-9]\d{9}$")
+
+
+class ContactSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=80)
+    phone = serializers.CharField(max_length=20)
+    relation = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
+
+    def validate_phone(self, value: str) -> str:
+        value = re.sub(r"[\s-]", "", value)
+        if not value.startswith("+"):
+            value = "+91" + value.lstrip("0")
+        if not PHONE.match(value):
+            raise serializers.ValidationError("Use an Indian mobile number, +91 followed by 10 digits")
+        return value
+
+
+class ContactListSerializer(serializers.Serializer):
+    contacts = ContactSerializer(many=True)
+
+    def validate_contacts(self, value):
+        from .models import EmergencyContact
+
+        if not EmergencyContact.MIN <= len(value) <= EmergencyContact.MAX:
+            raise serializers.ValidationError(f"Add {EmergencyContact.MIN} to {EmergencyContact.MAX} emergency contacts")
+        if len({c["phone"] for c in value}) != len(value):
+            raise serializers.ValidationError("Each contact needs a different phone number")
+        return value
+
+
 class JoinRequestCreateSerializer(serializers.Serializer):
     pickup = PlaceSerializer()
+    drop = PlaceSerializer(required=False, allow_null=True, default=None)
 
 
 class OtpSerializer(serializers.Serializer):

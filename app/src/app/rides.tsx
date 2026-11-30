@@ -40,7 +40,7 @@ export default function Rides() {
     if (!chosen) return;
     setBusy(true);
     try {
-      const r = await api.requestToJoin(chosen.id, await named(api, from));
+      const r = await api.requestToJoin(chosen.id, await named(api, from), to);
       router.replace(`/request/${r.id}`);
     } catch (e) {
       setError((e as Error).message);

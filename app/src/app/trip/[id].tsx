@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Linking, Text, View } from 'react-native';
 import { MapScreen } from '../../components/MapScreen';
+import { SafetyNote } from '../../components/SafetyNote';
 import { Avatar, Badge, Button, CodeInput, ErrorText, Plate, RouteSummary, Stars, Steps, colors, s } from '../../components/ui';
 import type { MyTrip, OwnerRequest } from '../../lib/api';
 import type { Pin } from '../../lib/mapview';
@@ -77,6 +78,12 @@ export default function TripScreen() {
         <Text style={s.muted}>{sub}</Text>
       </View>
       <ErrorText error={error} />
+      {live
+        .filter((r) => r.status === 'boarded' && r.contactsAlerted > 0)
+        .slice(0, 1)
+        .map((r) => (
+          <SafetyNote key={r.id} count={r.contactsAlerted} requestId={r.id} />
+        ))}
 
       {live.map((r) => (
         <RequestCard

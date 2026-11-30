@@ -20,7 +20,7 @@ export type TripResult = {
   pickupDistanceM: number;
 };
 
-export type OwnerRequest = { id: string; tripId: string; status: string; rider: Profile; pickup: LatLng; pickupIsApproximate: boolean; rated: boolean };
+export type OwnerRequest = { id: string; tripId: string; status: string; rider: Profile; pickup: LatLng; pickupIsApproximate: boolean; rated: boolean; contactsAlerted: number };
 export type MyTrip = {
   id: string;
   departAt: string;
@@ -41,8 +41,12 @@ export type MyRequest = {
   pickup: Place;
   otp?: string;
   rated: boolean;
+  contactsAlerted: number;
+  drop?: Place;
   trip: { id: string; status: string; fuelShare: number; departAt: string; destination: Place; vehicle: Vehicle; owner: Profile; route: RouteInfo };
 };
+export type Contact = { name: string; phone: string; relation?: string };
+export type SafetyAlert = { kind: 'started' | 'ended'; to: string; phone: string; body: string; status: string; at: string; requestId: string };
 export type FuelEstimate = { distanceM: number; durationS: number; fuelCost: number; perKm: number; suggestedPerSeat: number };
 export type PlaceHit = { name: string; address: string; lat: number; lng: number };
 
@@ -78,7 +82,10 @@ export const api = (userId: string | null) => ({
       'GET',
       `/trips/search?fromLat=${from.lat}&fromLng=${from.lng}&toLat=${to.lat}&toLng=${to.lng}&womenOnly=${womenOnly}`,
     ),
-  requestToJoin: (tripId: string, pickup: Place) => call<MyRequest>(userId, 'POST', `/trips/${tripId}/requests`, { pickup }),
+  requestToJoin: (tripId: string, pickup: Place, drop?: Place) => call<MyRequest>(userId, 'POST', `/trips/${tripId}/requests`, { pickup, drop }),
+  contacts: () => call<{ contacts: Contact[]; min: number; max: number }>(userId, 'GET', '/me/contacts'),
+  saveContacts: (contacts: Contact[]) => call<{ contacts: Contact[] }>(userId, 'PUT', '/me/contacts', { contacts }),
+  alerts: () => call<{ smsBackend: string; alerts: SafetyAlert[] }>(userId, 'GET', '/me/alerts'),
   myTrips: () => call<{ trips: MyTrip[] }>(userId, 'GET', '/trips/mine'),
   myRequests: () => call<{ requests: MyRequest[] }>(userId, 'GET', '/requests/mine'),
   accept: (id: string) => call<OwnerRequest>(userId, 'POST', `/requests/${id}/accept`),

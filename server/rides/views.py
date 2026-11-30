@@ -1,10 +1,11 @@
 """Post a trip -> search -> request to join -> accept/decline -> OTP at pickup."""
 
 import secrets
+from html import escape
 
 from django.conf import settings
 from django.db import transaction
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import exceptions, status
@@ -12,11 +13,12 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from . import fares, places, routing
+from . import fares, notify, places, routing
 from .errors import Conflict, Locked
 from .geo import approximate, distance_to_line, haversine
-from .models import JoinRequest, Trip, User
+from .models import EmergencyContact, JoinRequest, SafetyAlert, Trip, User
 from .serializers import (
+    ContactListSerializer,
     DevUserSerializer,
     FuelEstimateSerializer,
     JoinRequestCreateSerializer,
@@ -100,6 +102,7 @@ def owner_view(r: JoinRequest) -> dict:
         "pickup": place(r.pickup_lat, r.pickup_lng, r.pickup_label) if revealed else approximate(r.pickup_lat, r.pickup_lng),
         "pickupIsApproximate": not revealed,
         "rated": r.owner_rating_of_rider is not None,
+        "contactsAlerted": r.safety_alerts.filter(user_id=r.trip.owner_id, kind=SafetyAlert.Kind.STARTED).count(),
         "createdAt": iso(r.created_at),
     }
 
@@ -122,6 +125,9 @@ def rider_view(r: JoinRequest) -> dict:
         },
     }
     out["rated"] = r.rider_rating_of_owner is not None
+    out["contactsAlerted"] = r.safety_alerts.filter(user_id=r.rider_id, kind=SafetyAlert.Kind.STARTED).count()
+    if r.drop_lat is not None:
+        out["drop"] = place(r.drop_lat, r.drop_lng, r.drop_label)
     if r.status == JoinRequest.Status.ACCEPTED:
         out["otp"] = r.otp
     return out
@@ -177,10 +183,49 @@ def dev_create_user(request):
     return Response({**public_profile(user), "gender": user.gender}, status=status.HTTP_201_CREATED)
 
 
+def need_contacts(user: User):
+    if user.emergency_contacts.count() < EmergencyContact.MIN:
+        raise exceptions.PermissionDenied(f"Add at least {EmergencyContact.MIN} emergency contacts first. They get your trip details when it starts.")
+
+
+@api_view(["GET", "PUT"])
+def my_contacts(request):
+    """Your emergency contacts. PUT replaces the whole list (3 to 5)."""
+    if request.method == "PUT":
+        s = ContactListSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        with transaction.atomic():
+            request.user.emergency_contacts.all().delete()
+            for c in s.validated_data["contacts"]:
+                EmergencyContact.objects.create(user=request.user, **c)
+    contacts = [{"id": str(c.id), "name": c.name, "phone": c.phone, "relation": c.relation} for c in request.user.emergency_contacts.all()]
+    return Response({"contacts": contacts, "min": EmergencyContact.MIN, "max": EmergencyContact.MAX})
+
+
+@api_view(["GET"])
+def my_alerts(request):
+    """The last messages sent to your emergency contacts, so you can see exactly what they got."""
+    alerts = request.user.safety_alerts.all()[:20]
+    return Response(
+        {
+            "smsBackend": settings.SMS_BACKEND,
+            "alerts": [
+                {"kind": a.kind, "to": a.contact_name, "phone": a.phone, "body": a.body, "status": a.status, "at": iso(a.created_at), "requestId": str(a.request_id)}
+                for a in alerts
+            ],
+        }
+    )
+
+
+def share_link(request, r: JoinRequest) -> str:
+    return request.build_absolute_uri(f"/share/{r.share_token}")
+
+
 @api_view(["POST"])
 def trips(request):
     """1. Owner posts a trip."""
     owner: User = request.user
+    need_contacts(owner)
     s = TripCreateSerializer(data=request.data)
     s.is_valid(raise_exception=True)
     d = s.validated_data
@@ -300,9 +345,11 @@ def trip_requests(request, trip_id):
 def _create_request(request, trip_id):
     """3. Rider asks to join."""
     rider: User = request.user
+    need_contacts(rider)
     s = JoinRequestCreateSerializer(data=request.data)
     s.is_valid(raise_exception=True)
     p = s.validated_data["pickup"]
+    dr = s.validated_data["drop"] or {}
     with transaction.atomic():
         trip = get_object_or_404(Trip.objects.select_for_update().select_related("owner"), pk=trip_id)
         if trip.owner_id == rider.id:
@@ -315,7 +362,9 @@ def _create_request(request, trip_id):
             raise exceptions.PermissionDenied("This trip is women-only")
         if trip.requests.filter(rider=rider, status__in=JoinRequest.ACTIVE).exists():
             raise Conflict("You already asked to join this trip")
-        jr = JoinRequest.objects.create(trip=trip, rider=rider, pickup_lat=p["lat"], pickup_lng=p["lng"], pickup_label=p["label"])
+        jr = JoinRequest.objects.create(trip=trip, rider=rider, pickup_lat=p["lat"], pickup_lng=p["lng"], pickup_label=p["label"],
+            drop_lat=dr.get("lat"), drop_lng=dr.get("lng"), drop_label=dr.get("label", ""),
+        )
     return Response(rider_view(jr), status=status.HTTP_201_CREATED)
 
 
@@ -392,6 +441,8 @@ def verify_otp(request, request_id):
     # Raised outside the atomic block so the attempt counter is saved.
     if wrong:
         raise exceptions.ValidationError(f"Wrong code ({left} tries left)")
+    # Trip started for this rider: tell both people's emergency contacts.
+    notify.alert_contacts(jr, SafetyAlert.Kind.STARTED, share_link(request, jr))
     return Response(owner_view(jr))
 
 
@@ -411,6 +462,8 @@ def complete_trip(request, trip_id):
         raise Conflict(f"Trip is {trip.status}")
     trip.status = Trip.Status.COMPLETED
     trip.save(update_fields=["status"])
+    for jr in trip.requests.filter(status=JoinRequest.Status.BOARDED).select_related("rider", "trip__owner"):
+        transaction.on_commit(lambda jr=jr: notify.alert_contacts(jr, SafetyAlert.Kind.ENDED, share_link(request, jr)))
     # Anyone who never boarded is released.
     trip.requests.filter(status__in=(JoinRequest.Status.PENDING, JoinRequest.Status.ACCEPTED)).update(status=JoinRequest.Status.CANCELLED, otp="")
     return Response(trip_json(trip))
@@ -473,3 +526,54 @@ def rate(request, request_id):
     rated.rating_avg = total / rated.rating_count
     rated.save(update_fields=["rating_avg", "rating_count"])
     return Response({"ok": True})
+
+
+SHARE_STATUS = {
+    "accepted": ("Waiting for pickup", "#B45309"),
+    "boarded": ("On the trip now", "#3730A3"),
+    "cancelled": ("Cancelled", "#64748B"),
+    "declined": ("Cancelled", "#64748B"),
+    "pending": ("Not started", "#64748B"),
+}
+
+
+def _osm(lat, lng) -> str:
+    return f"https://www.openstreetmap.org/?mlat={lat}&mlon={lng}#map=16/{lat}/{lng}"
+
+
+def share_page(request, token):
+    """Public page for emergency contacts. The token is the only key; no phone numbers on it."""
+    r = get_object_or_404(JoinRequest.objects.select_related("trip__owner", "rider"), share_token=token)
+    t = r.trip
+    if r.status == JoinRequest.Status.BOARDED and t.status == Trip.Status.COMPLETED:
+        status_text, colour = "Trip ended", "#1E1B4B"
+    else:
+        status_text, colour = SHARE_STATUS.get(r.status, (r.status, "#64748B"))
+    drop_lat = r.drop_lat if r.drop_lat is not None else t.dest_lat
+    drop_lng = r.drop_lng if r.drop_lng is not None else t.dest_lng
+    drop_label = r.drop_label or t.dest_label or "Drop point"
+    started = timezone.localtime(r.boarded_at).strftime("%-I:%M %p, %d %b") if r.boarded_at else "not yet"
+    route = "|".join(f"{lat},{lng}" for lng, lat in t.route_geometry[:: max(1, len(t.route_geometry) // 50)])
+    e = escape
+    html = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<meta http-equiv="refresh" content="30"><title>Sahyatri trip: {e(r.rider.name)}</title>
+<style>body{{font:16px/1.45 system-ui,sans-serif;margin:0;background:#EEF2FF;color:#0F172A}}
+main{{max-width:480px;margin:0 auto;padding:20px}}.card{{background:#fff;border-radius:16px;padding:16px;margin:12px 0}}
+.badge{{display:inline-block;color:#fff;border-radius:999px;padding:4px 12px;font-weight:700;background:{colour}}}
+.plate{{display:inline-block;border:2px solid #0F172A;border-radius:6px;padding:2px 8px;font-weight:800;letter-spacing:1px}}
+h1{{font-size:22px;margin:8px 0}}dt{{color:#64748B;font-size:13px;margin-top:10px}}dd{{margin:0;font-weight:600}}
+a{{color:#3730A3}}.sos{{display:block;text-align:center;background:#DC2626;color:#fff;padding:14px;border-radius:14px;font-weight:700;text-decoration:none}}
+small{{color:#64748B}}</style></head><body><main>
+<div><strong>Sahyatri</strong> · safety link</div>
+<div class="card"><span class="badge">{e(status_text)}</span>
+<h1>{e(r.rider.name)} is riding with {e(t.owner.name)}</h1>
+<span class="plate">{e(t.vehicle_number)}</span> {e("Bike" if t.vehicle_type == "bike" else "Car")}{e(" · " + t.vehicle_model) if t.vehicle_model else ""}
+<dl><dt>Started</dt><dd>{e(started)}</dd>
+<dt>Pickup</dt><dd><a href="{_osm(r.pickup_lat, r.pickup_lng)}">{e(r.pickup_label or "Pickup point")}</a></dd>
+<dt>Drop</dt><dd><a href="{_osm(drop_lat, drop_lng)}">{e(drop_label)}</a></dd>
+<dt>Driver's route</dt><dd>{t.route_distance_m / 1000:.1f} km, about {round(t.route_duration_s / 60)} min · <a href="https://www.openstreetmap.org/directions?route={e(route.split("|")[0])}%3B{e(route.split("|")[-1])}">open on map</a></dd></dl></div>
+<a class="sos" href="tel:112">Worried? Call 112</a>
+<p><small>This page refreshes every 30 seconds. Live location sharing is coming soon. You got this link because {e(r.rider.name.split()[0])} or {e(t.owner.name.split()[0])} added you as an emergency contact.</small></p>
+</main></body></html>"""
+    return HttpResponse(html)

@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TripMap } from '../components/TripMap';
@@ -81,6 +81,16 @@ function Home() {
   const [menu, setMenu] = useState(false);
   const mode = plan.mode;
 
+  // Emergency contacts come first: no rides without them.
+  useEffect(() => {
+    api
+      .contacts()
+      .then((r) => {
+        if (r.contacts.length < r.min) router.replace('/contacts?onboarding=1');
+      })
+      .catch(() => {});
+  }, [api]);
+
   const { data } = usePoll(async () => {
     const [r, t] = await Promise.all([api.myRequests(), api.myTrips()]);
     return {
@@ -113,6 +123,7 @@ function Home() {
             <Text style={s.h3}>{me!.name}</Text>
           </View>
           <MenuItem label="Your rides" onPress={() => (setMenu(false), router.push('/activity'))} />
+          <MenuItem label="Emergency contacts" onPress={() => (setMenu(false), router.push('/contacts'))} />
           <MenuItem label="Switch user" onPress={() => (setMenu(false), setMe(null))} />
         </View>
       ) : null}

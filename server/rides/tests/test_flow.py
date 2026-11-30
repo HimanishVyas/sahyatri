@@ -14,6 +14,11 @@ HOME = {"lat": 23.0120, "lng": 72.5100, "label": "Prahlad Nagar"}
 PICKUP = {"lat": 23.0180, "lng": 72.5420}
 NOW = datetime(2026, 12, 1, 9, 0, tzinfo=IST)
 LATER = "2026-12-01T18:30:00+05:30"
+CONTACTS = [
+    {"name": "Mom", "phone": "+91 98250 00001", "relation": "Mother"},
+    {"name": "Dev", "phone": "9825000002"},
+    {"name": "Neha", "phone": "+919825000003"},
+]
 SEARCH = {"fromLat": PICKUP["lat"], "fromLng": PICKUP["lng"], "toLat": HOME["lat"], "toLng": HOME["lng"]}
 
 
@@ -31,11 +36,15 @@ class Base(APITestCase):
             p.start()
             self.addCleanup(p.stop)
 
-    def user(self, name, gender):
+    def user(self, name, gender, contacts=True):
         res = self.client.post("/dev/users", {"name": name, "gender": gender, "phone": "+919800000000"}, format="json")
         self.assertEqual(res.status_code, 201, res.content)
         self.assertNotIn("phone", res.json())
-        return res.json()["id"]
+        uid = res.json()["id"]
+        if contacts:
+            ok = self.call("put", "/me/contacts", uid, {"contacts": CONTACTS})
+            self.assertEqual(ok.status_code, 200, ok.content)
+        return uid
 
     def call(self, method, path, user=None, data=None):
         headers = {"x-user-id": user} if user else {}
@@ -277,3 +286,65 @@ class FuelShare(Base):
         self.assertEqual(est["suggestedPerSeat"], self.call("post", "/trips", self.owner, car()).json()["fuelShareCap"])
         bike = self.call("get", "/trips/fuel-estimate", self.owner, {**q, "vehicle": "bike", "seats": 1}).json()
         self.assertLess(bike["fuelCost"], est["fuelCost"])
+
+
+
+class EmergencyContacts(Base):
+    def test_needed_before_offering_or_requesting(self):
+        owner = self.user("Asha", "female", contacts=False)
+        res = self.call("post", "/trips", owner, car())
+        self.assertEqual(res.status_code, 403)
+        self.assertIn("emergency contacts", res.content.decode())
+        self.call("put", "/me/contacts", owner, {"contacts": CONTACTS})
+        trip = self.call("post", "/trips", owner, car()).json()["id"]
+        rider = self.user("Ravi", "male", contacts=False)
+        self.assertEqual(self.call("post", f"/trips/{trip}/requests", rider, {"pickup": PICKUP}).status_code, 403)
+
+    def test_list_rules(self):
+        u = self.user("Asha", "female", contacts=False)
+        self.assertEqual(self.call("put", "/me/contacts", u, {"contacts": CONTACTS[:2]}).status_code, 400)
+        self.assertEqual(self.call("put", "/me/contacts", u, {"contacts": CONTACTS + [CONTACTS[0]]}).status_code, 400)
+        bad = [{**CONTACTS[0], "phone": "12345"}, *CONTACTS[1:]]
+        self.assertEqual(self.call("put", "/me/contacts", u, {"contacts": bad}).status_code, 400)
+        res = self.call("put", "/me/contacts", u, {"contacts": CONTACTS}).json()
+        self.assertEqual([c["phone"] for c in res["contacts"]], ["+919825000001", "+919825000002", "+919825000003"])
+        self.assertEqual(len(self.call("get", "/me/contacts", u).json()["contacts"]), 3)
+
+    def test_contacts_get_trip_start_and_end(self):
+        owner = self.user("Asha Patel", "female")
+        rider = self.user("Ravi Shah", "male")
+        trip = self.call("post", "/trips", owner, car()).json()["id"]
+        drop = {"lat": 23.013, "lng": 72.512, "label": "Prahlad Nagar Garden"}
+        req = self.call("post", f"/trips/{trip}/requests", rider, {"pickup": {**PICKUP, "label": "Law Garden"}, "drop": drop}).json()["id"]
+        self.call("post", f"/requests/{req}/accept", owner)
+        self.assertEqual(self.call("get", "/me/alerts", rider).json()["alerts"], [])
+        res = self.call("post", f"/requests/{req}/verify-otp", owner, {"otp": self.otp_for(rider)})
+        self.assertEqual(res.json()["contactsAlerted"], 3)
+
+        alerts = self.call("get", "/me/alerts", rider).json()["alerts"]
+        self.assertEqual(len(alerts), 3)
+        body = alerts[0]["body"]
+        for part in ("Ravi Shah started a trip", "driven by Asha Patel", "GJ01AB1234", "Pickup: Law Garden", "Drop: Prahlad Nagar Garden", "/share/"):
+            self.assertIn(part, body)
+        self.assertEqual(alerts[0]["status"], "logged")
+        owner_alerts = self.call("get", "/me/alerts", owner).json()["alerts"]
+        self.assertIn("carrying Ravi Shah", owner_alerts[0]["body"])
+        mine = self.call("get", "/requests/mine", rider).json()["requests"][0]
+        self.assertEqual(mine["contactsAlerted"], 3)
+
+        # Public trip page works without login and shows no phone numbers.
+        link = body.split("Follow the trip: ")[1].split()[0]
+        page = self.client.get(link.replace("http://testserver", ""))
+        self.assertEqual(page.status_code, 200)
+        html = page.content.decode()
+        self.assertIn("On the trip now", html)
+        self.assertIn("GJ01AB1234", html)
+        self.assertNotIn("98250", html)
+        self.assertEqual(self.client.get("/share/not-a-token").status_code, 404)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.call("post", f"/trips/{trip}/complete", owner)
+        ended = [a for a in self.call("get", "/me/alerts", rider).json()["alerts"] if a["kind"] == "ended"]
+        self.assertEqual(len(ended), 3)
+        self.assertIn("marked ended", ended[0]["body"])
+        self.assertIn("Trip ended", self.client.get(link.replace("http://testserver", "")).content.decode())

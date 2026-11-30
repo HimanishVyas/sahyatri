@@ -5,6 +5,9 @@ from . import views
 urlpatterns = [
     path("health", views.health),
     path("dev/users", views.dev_create_user),
+    path("me/contacts", views.my_contacts),
+    path("me/alerts", views.my_alerts),
+    path("share/<str:token>", views.share_page),
     path("places/search", views.places_search),
     path("places/reverse", views.places_reverse),
     path("trips", views.trips),
