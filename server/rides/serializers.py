@@ -63,3 +63,7 @@ class DevUserSerializer(serializers.Serializer):
     gender = serializers.ChoiceField(choices=User.Gender.choices)
     phone = serializers.RegexField(r"^\+91\d{10}$", error_messages={"invalid": "Use +91 followed by 10 digits"})
     photoUrl = serializers.URLField(required=False, allow_blank=True, default="")
+
+
+class RatingSerializer(serializers.Serializer):
+    stars = serializers.IntegerField(min_value=1, max_value=5)

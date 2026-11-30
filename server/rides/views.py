@@ -12,7 +12,7 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from . import routing
+from . import places, routing
 from .errors import Conflict, Locked
 from .geo import approximate, distance_to_line, haversine
 from .models import JoinRequest, Trip, User
@@ -20,6 +20,7 @@ from .serializers import (
     DevUserSerializer,
     JoinRequestCreateSerializer,
     OtpSerializer,
+    RatingSerializer,
     SearchSerializer,
     TripCreateSerializer,
 )
@@ -95,6 +96,7 @@ def owner_view(r: JoinRequest) -> dict:
         "rider": public_profile(r.rider),
         "pickup": place(r.pickup_lat, r.pickup_lng, r.pickup_label) if revealed else approximate(r.pickup_lat, r.pickup_lng),
         "pickupIsApproximate": not revealed,
+        "rated": r.owner_rating_of_rider is not None,
         "createdAt": iso(r.created_at),
     }
 
@@ -108,11 +110,14 @@ def rider_view(r: JoinRequest) -> dict:
         "trip": {
             "id": str(t.id),
             "departAt": iso(t.depart_at),
+            "status": t.status,
             "destination": place(t.dest_lat, t.dest_lng, t.dest_label),
             "vehicle": vehicle_json(t),
             "owner": public_profile(t.owner),
+            "route": {"distanceM": t.route_distance_m, "durationS": t.route_duration_s, "geometry": t.route_geometry},
         },
     }
+    out["rated"] = r.rider_rating_of_owner is not None
     if r.status == JoinRequest.Status.ACCEPTED:
         out["otp"] = r.otp
     return out
@@ -126,6 +131,30 @@ def rider_view(r: JoinRequest) -> dict:
 @permission_classes([AllowAny])
 def health(request):
     return Response({"ok": True})
+
+
+@api_view(["GET"])
+def places_search(request):
+    """Place search for the "Where to?" box. ?q=text&lat=&lng= (lat/lng bias results nearby)."""
+    q = request.query_params.get("q", "").strip()[:100]
+    if len(q) < 2:
+        return Response({"places": []})
+    near = None
+    try:
+        near = (float(request.query_params["lat"]), float(request.query_params["lng"]))
+    except (KeyError, ValueError):
+        pass
+    return Response({"places": places.search(q, near)})
+
+
+@api_view(["GET"])
+def places_reverse(request):
+    """Name for a point picked on the map. ?lat=&lng="""
+    try:
+        lat, lng = float(request.query_params["lat"]), float(request.query_params["lng"])
+    except (KeyError, ValueError):
+        raise exceptions.ValidationError("lat and lng are required")
+    return Response(places.reverse(lat, lng))
 
 
 @api_view(["POST"])
@@ -337,6 +366,40 @@ def verify_otp(request, request_id):
     return Response(owner_view(jr))
 
 
+def _own_trip(request, trip_id) -> Trip:
+    trip = get_object_or_404(Trip.objects.select_for_update(), pk=trip_id)
+    if trip.owner_id != request.user.id:
+        raise exceptions.PermissionDenied("Not your trip")
+    return trip
+
+
+@api_view(["POST"])
+@transaction.atomic
+def complete_trip(request, trip_id):
+    """6. Owner ends the trip after dropping everyone off."""
+    trip = _own_trip(request, trip_id)
+    if trip.status not in (Trip.Status.OPEN, Trip.Status.IN_PROGRESS):
+        raise Conflict(f"Trip is {trip.status}")
+    trip.status = Trip.Status.COMPLETED
+    trip.save(update_fields=["status"])
+    # Anyone who never boarded is released.
+    trip.requests.filter(status__in=(JoinRequest.Status.PENDING, JoinRequest.Status.ACCEPTED)).update(status=JoinRequest.Status.CANCELLED, otp="")
+    return Response(trip_json(trip))
+
+
+@api_view(["POST"])
+@transaction.atomic
+def cancel_trip(request, trip_id):
+    """Owner cancels a trip that hasn't started. Pending and accepted riders are released."""
+    trip = _own_trip(request, trip_id)
+    if trip.status != Trip.Status.OPEN:
+        raise Conflict(f"Trip is {trip.status}")
+    trip.status = Trip.Status.CANCELLED
+    trip.save(update_fields=["status"])
+    trip.requests.filter(status__in=(JoinRequest.Status.PENDING, JoinRequest.Status.ACCEPTED)).update(status=JoinRequest.Status.CANCELLED, otp="")
+    return Response(trip_json(trip))
+
+
 @api_view(["POST"])
 @transaction.atomic
 def cancel(request, request_id):
@@ -353,3 +416,31 @@ def cancel(request, request_id):
     jr.otp = ""
     jr.save()
     return Response(rider_view(jr))
+
+
+@api_view(["POST"])
+@transaction.atomic
+def rate(request, request_id):
+    """7. After a completed trip, rider and owner rate each other once (1-5 stars)."""
+    s = RatingSerializer(data=request.data)
+    s.is_valid(raise_exception=True)
+    jr = get_object_or_404(JoinRequest.objects.select_for_update().select_related("trip", "rider", "trip__owner"), pk=request_id)
+    if jr.status != JoinRequest.Status.BOARDED or jr.trip.status != Trip.Status.COMPLETED:
+        raise Conflict("You can rate only after a completed trip")
+    if request.user.id == jr.rider_id:
+        field, rated = "rider_rating_of_owner", jr.trip.owner
+    elif request.user.id == jr.trip.owner_id:
+        field, rated = "owner_rating_of_rider", jr.rider
+    else:
+        raise exceptions.PermissionDenied("You were not on this trip")
+    if getattr(jr, field) is not None:
+        raise Conflict("Already rated")
+    stars = s.validated_data["stars"]
+    setattr(jr, field, stars)
+    jr.save(update_fields=[field])
+    rated = User.objects.select_for_update().get(pk=rated.pk)
+    total = (rated.rating_avg or 0) * rated.rating_count + stars
+    rated.rating_count += 1
+    rated.rating_avg = total / rated.rating_count
+    rated.save(update_fields=["rating_avg", "rating_count"])
+    return Response({"ok": True})

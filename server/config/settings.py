@@ -25,6 +25,9 @@ CORS_ALLOW_HEADERS = ["content-type", "x-user-id"]
 # Self-hosted OSRM (see /routing).
 OSRM_URL = os.environ.get("OSRM_URL", "http://localhost:5000")
 
+# Place search (OpenStreetMap Photon). Set PHOTON_URL="" to use only the built-in dev list.
+PHOTON_URL = os.environ.get("PHOTON_URL", "https://photon.komoot.io")
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",

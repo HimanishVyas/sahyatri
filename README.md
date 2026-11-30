@@ -117,15 +117,17 @@ npm run android
 
 Try the flow with two emulators/phones, or by switching user on the home screen:
 
-1. Sign in as a woman owner, **Offer a ride**: tap start and end on the map, add a
-   vehicle number like `GJ01AB1234`, post.
-2. Switch user, sign in as a rider, **Find a ride**: tap pickup and drop near the route,
-   search, **Ask to join**.
-3. Switch back to the owner, **My trips**: see the rider and their *approximate* pickup,
-   accept. The exact pickup appears.
-4. As the rider, **My requests**: the 4-digit code appears.
-5. As the owner, enter the code. The trip starts only with the right code
-   (5 wrong tries locks it).
+1. Sign in as a woman owner. On the home screen pick **Offer a ride**, tap
+   **Where are you driving?**, search a place (or set it on the map), add a vehicle
+   number like `GJ01AB1234` and tap **Offer ride for free**.
+2. Switch user (menu, top left) and sign in as a rider. Tap **Where to?**, pick a
+   drop near the owner's destination, choose the ride and tap **Request ride**.
+3. As the owner, the trip screen shows the request with an *approximate* pickup.
+   Accept. The exact pickup appears.
+4. As the rider, the 4-digit pickup code appears, with the number plate to check.
+5. As the owner, type the code. The trip starts only with the right code
+   (5 wrong tries locks it). Tap **End trip** at the destination.
+6. Both of you rate each other (1 to 5 stars).
 
 ## Tests
 
@@ -152,6 +154,11 @@ The Django admin is at `/admin/` (`python manage.py createsuperuser` first).
 | POST | `/requests/:id/accept` / `decline` | owner | Decide |
 | POST | `/requests/:id/verify-otp` | owner | Enter the rider's code at pickup |
 | POST | `/requests/:id/cancel` | rider | Withdraw; frees the seat |
+| POST | `/trips/:id/complete` | owner | End the trip; riders who never boarded are released |
+| POST | `/trips/:id/cancel` | owner | Cancel before it starts; riders are released |
+| POST | `/requests/:id/rate` | rider or owner | Rate each other 1-5 stars, once, after a completed trip |
+| GET | `/places/search?q&lat&lng` | anyone signed in | Place search for "Where to?" (OpenStreetMap Photon, offline fallback) |
+| GET | `/places/reverse?lat&lng` | anyone signed in | Name for a point picked on the map |
 
 Rules already enforced: bikes have exactly 1 seat; Indian registration number format;
 women-only trips can only be posted by women and are hidden from and closed to men;

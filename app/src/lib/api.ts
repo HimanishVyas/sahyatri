@@ -19,7 +19,7 @@ export type TripResult = {
   pickupDistanceM: number;
 };
 
-export type OwnerRequest = { id: string; tripId: string; status: string; rider: Profile; pickup: LatLng; pickupIsApproximate: boolean };
+export type OwnerRequest = { id: string; tripId: string; status: string; rider: Profile; pickup: LatLng; pickupIsApproximate: boolean; rated: boolean };
 export type MyTrip = {
   id: string;
   departAt: string;
@@ -37,8 +37,10 @@ export type MyRequest = {
   status: string;
   pickup: Place;
   otp?: string;
-  trip: { id: string; departAt: string; destination: Place; vehicle: Vehicle; owner: Profile };
+  rated: boolean;
+  trip: { id: string; status: string; departAt: string; destination: Place; vehicle: Vehicle; owner: Profile; route: RouteInfo };
 };
+export type PlaceHit = { name: string; address: string; lat: number; lng: number };
 
 export class ApiError extends Error {}
 
@@ -57,6 +59,9 @@ async function call<T>(userId: string | null, method: string, path: string, body
 }
 
 export const api = (userId: string | null) => ({
+  places: (q: string, near?: LatLng | null) =>
+    call<{ places: PlaceHit[] }>(userId, 'GET', `/places/search?q=${encodeURIComponent(q)}${near ? `&lat=${near.lat}&lng=${near.lng}` : ''}`),
+  reverse: (p: LatLng) => call<PlaceHit>(userId, 'GET', `/places/reverse?lat=${p.lat}&lng=${p.lng}`),
   devSignUp: (body: { name: string; gender: 'female' | 'male' | 'other'; phone: string }) =>
     call<Profile & { gender: 'female' | 'male' | 'other' }>(null, 'POST', '/dev/users', body),
   postTrip: (body: { vehicle: Vehicle; origin: Place; destination: Place; departAt: string; seats: number; womenOnly: boolean }) =>
@@ -73,5 +78,8 @@ export const api = (userId: string | null) => ({
   accept: (id: string) => call<OwnerRequest>(userId, 'POST', `/requests/${id}/accept`),
   decline: (id: string) => call<OwnerRequest>(userId, 'POST', `/requests/${id}/decline`),
   verifyOtp: (id: string, otp: string) => call<OwnerRequest>(userId, 'POST', `/requests/${id}/verify-otp`, { otp }),
+  completeTrip: (id: string) => call<MyTrip>(userId, 'POST', `/trips/${id}/complete`),
+  cancelTrip: (id: string) => call<MyTrip>(userId, 'POST', `/trips/${id}/cancel`),
+  rate: (id: string, stars: number) => call<{ ok: true }>(userId, 'POST', `/requests/${id}/rate`, { stars }),
   cancel: (id: string) => call<MyRequest>(userId, 'POST', `/requests/${id}/cancel`),
 });

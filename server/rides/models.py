@@ -89,6 +89,9 @@ class JoinRequest(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     decided_at = models.DateTimeField(null=True, blank=True)
     boarded_at = models.DateTimeField(null=True, blank=True)
+    # 1-5 stars, given after the trip is completed.
+    rider_rating_of_owner = models.PositiveSmallIntegerField(null=True, blank=True)
+    owner_rating_of_rider = models.PositiveSmallIntegerField(null=True, blank=True)
 
     ACTIVE = (Status.PENDING, Status.ACCEPTED, Status.BOARDED)
 

@@ -185,3 +185,62 @@ class Rules(Base):
         self.assertEqual(res["status"], "cancelled")
         self.assertNotIn("otp", res)
         self.assertEqual(self.call("get", "/trips/mine", owner).json()["trips"][0]["seatsFree"], 3)
+
+
+class TripEnd(Base):
+    def setUp(self):
+        super().setUp()
+        self.owner = self.user("Asha", "female")
+        self.rider = self.user("Ravi", "male")
+        self.trip = self.call("post", "/trips", self.owner, car()).json()["id"]
+        self.req = self.call("post", f"/trips/{self.trip}/requests", self.rider, {"pickup": PICKUP}).json()["id"]
+
+    def test_complete_after_boarding(self):
+        self.call("post", f"/requests/{self.req}/accept", self.owner)
+        self.call("post", f"/requests/{self.req}/verify-otp", self.owner, {"otp": self.otp_for(self.rider)})
+        res = self.call("post", f"/trips/{self.trip}/complete", self.owner)
+        self.assertEqual(res.json()["status"], "completed")
+        mine = self.call("get", "/requests/mine", self.rider).json()["requests"][0]
+        self.assertEqual(mine["status"], "boarded")
+        self.assertEqual(mine["trip"]["status"], "completed")
+
+    def test_cancel_releases_riders(self):
+        self.call("post", f"/requests/{self.req}/accept", self.owner)
+        res = self.call("post", f"/trips/{self.trip}/cancel", self.owner)
+        self.assertEqual(res.json()["status"], "cancelled")
+        mine = self.call("get", "/requests/mine", self.rider).json()["requests"][0]
+        self.assertEqual(mine["status"], "cancelled")
+        self.assertNotIn("otp", mine)
+
+    def test_only_owner(self):
+        self.assertEqual(self.call("post", f"/trips/{self.trip}/cancel", self.rider).status_code, 403)
+        self.assertEqual(self.call("post", f"/trips/{self.trip}/complete", self.rider).status_code, 403)
+
+    def test_cannot_cancel_started_trip(self):
+        self.call("post", f"/requests/{self.req}/accept", self.owner)
+        self.call("post", f"/requests/{self.req}/verify-otp", self.owner, {"otp": self.otp_for(self.rider)})
+        self.assertEqual(self.call("post", f"/trips/{self.trip}/cancel", self.owner).status_code, 409)
+
+
+class Ratings(TripEnd):
+    def finish(self):
+        self.call("post", f"/requests/{self.req}/accept", self.owner)
+        self.call("post", f"/requests/{self.req}/verify-otp", self.owner, {"otp": self.otp_for(self.rider)})
+        self.call("post", f"/trips/{self.trip}/complete", self.owner)
+
+    def test_rate_each_other_once(self):
+        self.assertEqual(self.call("post", f"/requests/{self.req}/rate", self.rider, {"stars": 5}).status_code, 409)
+        self.finish()
+        self.assertEqual(self.call("post", f"/requests/{self.req}/rate", self.rider, {"stars": 5}).status_code, 200)
+        self.assertEqual(self.call("post", f"/requests/{self.req}/rate", self.rider, {"stars": 4}).status_code, 409)
+        self.assertEqual(self.call("post", f"/requests/{self.req}/rate", self.owner, {"stars": 4}).status_code, 200)
+        mine = self.call("get", "/requests/mine", self.rider).json()["requests"][0]
+        self.assertTrue(mine["rated"])
+        self.assertEqual(mine["trip"]["owner"]["ratingAvg"], 5.0)
+        self.assertEqual(mine["trip"]["owner"]["ratingCount"], 1)
+
+    def test_bad_stars_and_strangers(self):
+        self.finish()
+        self.assertEqual(self.call("post", f"/requests/{self.req}/rate", self.rider, {"stars": 6}).status_code, 400)
+        other = self.user("Meera", "female")
+        self.assertEqual(self.call("post", f"/requests/{self.req}/rate", other, {"stars": 3}).status_code, 403)
